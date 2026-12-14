@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         Torn Game Hunting - Russian Roulette Monitor & Filter (FFScouter aware)
 // @namespace    https://github.com/ShavedW00kie/
-// @version      1.5.0
+// @version      1.5.1
 // @description  Event-driven Russian Roulette lobby filter and winner monitor for Torn.com. FFScouter-aware, TornPDA-friendly, no automated game actions.
 // @author       ShavedW00kie (Torn: ThaWookie [2954173] )
 // @license      BSD-3-Clause
 // @homepageURL  https://github.com/ShavedW00kie
+// @downloadURL  https://gist.githubusercontent.com/ShavedW00kie/fd414d7498a01308ef65a8f997a77301/raw/TornGameHunting.user.js
+// @updateURL    https://gist.githubusercontent.com/ShavedW00kie/fd414d7498a01308ef65a8f997a77301/raw/TornGameHunting.user.js
 // @match        https://www.torn.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -19,7 +21,7 @@
 
 /*
  * Torn Game Hunting - Russian Roulette Monitor & Filter
- * Version 1.5.0
+ * Version 1.5.1
  *
  * BSD-3-Clause License
  *
@@ -53,15 +55,16 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-(function () {
+(async function (GM_info) {
     "use strict";
+if (window.top!==window.self || !/^https:\/\/(www\.)?torn\.com$/.test(location.origin) || !(location.hostname==='www.torn.com')) return;
 
     /* ============================================================
      * 1. CORE CONSTANTS / DEBUGGER
      * ============================================================ */
 
     const SCRIPT_NAME = "Torn Game Hunting - Russian Roulette Monitor & Filter (FFScouter aware)";
-    const SCRIPT_VERSION = "1.5.0";
+    const SCRIPT_VERSION = "1.5.1";
     const STORAGE_KEY = "tgh_settings_v2";
     const STYLE_ID = "tgh-style-v150";
     const PROFILE_SELECTOR = 'a[href*="XID="], a[href*="profiles.php"], a[href*="profile.php"]';
@@ -69,6 +72,216 @@
     const MAX_SAFE_FILTER = 999_999_999_999_999;
 
     const MyDebug = initializeModularDebugger(GM_info.script.name);
+/* W00kie Command Deck 1.0.0 | Client 1.0.0 | Debugger 1.0.5 | Donation UI 1.4 (inline tip) | API Master Codex 1.0.1 | Usage Guide 1.0.1 | OpenAPI 6.24.1 */
+/* Local lifecycle for the host. Only public capabilities cross the DOM. */
+let wd=null, wdShared=false, wdSlot=null, wdTip=null;
+function wdLocal(target) {
+    if (target) wdSlot = target;
+    if (wdShared || !wdSlot) {wdTip?.remove();return;}
+    if (!wdTip) wdTip = deckSupport('rr');
+    if (wdTip.parentNode!==wdSlot) wdSlot.append(wdTip);
+    return wdTip;
+}
+function wdJoin(render, info, change) {
+    if(wd){wd.refresh();return;}
+    wd=createDeckClient('rr', MyDebug, render, joined=>{
+        wdShared=joined;wdLocal();change?.(joined);
+    },info);
+}
+function wdRemove(){
+    wd?.destroy();wd=null;wdShared=false;wdTip?.remove();wdSlot=null;
+}
+function wdReport(ok) {
+    if(!wd?.mounted)return;
+    const msg=document.querySelector('#wdc-host .wdc-status');
+    if(msg){msg.textContent=ok?'Settings saved':'Could not save. Check storage.';msg.classList.toggle('wdc-warn',!ok);}
+}
+function wdActive(){
+    return !document.hidden && (typeof document.hasFocus!=='function'||document.hasFocus());
+}
+
+/* W00kie Command Deck client 1.0.0 | BSD-3-Clause | ShavedW00kie
+ * An owner offers its existing settings element on the current route.
+ * Events have no payload. No settings, authentication or network operations via events. */
+function createDeckClient(id, debug, provide, after, describe) {
+    "use strict";
+    if(!/^[a-z][a-z0-9-]{0,23}$/.test(id))throw TypeError('Invalid Deck client ID');
+    const doc = document, marker = doc.createElement("span");
+    const findHub = () => doc.getElementById("wdc-host");
+    marker.hidden = true;
+    marker.dataset.wdcClient = id;
+    marker.dataset.wdcProtocol = "1";
+    let node, origin, restore, host, claimed = false, ownDebug, opened = false, busy = false;
+    const send = name => marker.dispatchEvent(new Event("wdc:" + name, {bubbles:true}));
+    function release() {
+        if (!node) return;
+        const old = node;
+        node = null;
+        try {
+            delete old.dataset.wdcPanel;
+            if (origin?.parentNode?.isConnected) origin.replaceWith(old);
+            else if (!old.isConnected || old.closest("#wdc-host")) doc.body.append(old);
+            origin?.remove();
+            restore?.();
+        } finally {
+            origin = restore = null;
+            ownDebug?.remove();
+            ownDebug = null;
+            delete marker.dataset.wdcMounted;
+            opened = false;
+        }
+    }
+    function attach() {
+        if (busy) return;
+        const hub = findHub();
+        const slot = hub?.querySelector('[data-wdc-slot="' + id + '"]');
+        const valid = hub?.dataset.wdcHub === "1" && hub.parentNode === doc.body && marker.isConnected &&
+            marker.dataset.wdcProtocol==='1' && !!hub.querySelector('[data-wdc-owner-tools]');
+        if (!valid || !slot || node && !slot.contains(node)) release();
+        if (claimed !== valid || host !== hub) {
+            host = hub; claimed = !!valid;
+            marker.toggleAttribute('data-wdc-joined', claimed);
+            after?.(claimed);
+        }
+        if (!valid || !slot || node) return;
+        busy = true;
+        try {
+            const item = provide();
+            if (!item || !item.panel || item.panel.ownerDocument !== doc || item.panel.contains(hub)) return;
+            node = item.panel;
+            restore = item.restore;
+            if (node.parentNode) {
+                origin = doc.createComment('Settings return point');
+                node.before(origin);
+            }
+            node.dataset.wdcPanel = id;
+            slot.append(node);
+            item.show?.();
+            const bar = hub.querySelector('[data-wdc-owner-tools]');
+            if (bar) {
+                ownDebug = deckDebugControls(debug);
+                bar.append(ownDebug);
+            }
+            marker.dataset.wdcMounted = '1';
+            opened = true;
+        } catch (_) {
+            release();
+            debug.log({event:'Settings mount failed'},'WARN');
+        } finally { busy = false; }
+    }
+    function publish() {
+        if (!doc.body) return;
+        if (!marker.isConnected) doc.body.append(marker);
+        if (describe) {
+            let state;
+            try { state = describe(); } catch (_) {}
+            if (['session','configured','missing','partial','ready','paused','external'].includes(state) && marker.dataset.wdcAccess !== state)
+                marker.dataset.wdcAccess = state;
+        }
+        attach();
+        send("ready");
+    }
+    function select() {
+        if (busy || !findHub() || !marker.isConnected) return false;
+        send('select');
+        return !!node && opened && node.isConnected;
+    }
+    function close() { if (!node || busy) return false; send('close'); return !node; }
+    const observer = new MutationObserver(records=>{
+        if (!marker.isConnected || host !== findHub() || (node && !node.isConnected)) publish();
+    });
+    function start(){
+        if (!doc.body) return;
+        if (doc.querySelector('[data-wdc-client="'+id+'"]')) return;
+        marker.addEventListener('wdc:layout', attach);
+        marker.addEventListener('wdc:query', publish);
+        observer.observe(doc.body,{childList:true});
+        publish();
+    }
+    function destroy(){
+        doc.removeEventListener('DOMContentLoaded',start);
+        observer.disconnect();
+        release();
+        marker.removeEventListener('wdc:layout',attach);
+        marker.removeEventListener('wdc:query',publish);
+        marker.remove();
+        doc.dispatchEvent(new Event('wdc:removed'));
+    }
+    if(doc.body) start(); else doc.addEventListener('DOMContentLoaded',start,{once:true});
+    return {select,close,refresh:publish,destroy,get active(){return claimed},get mounted(){return !!node}};
+}
+function deckDebugControls(debug) {
+    const group=document.createElement('span');
+    group.className='wdc-diag';
+    function action(label,call){
+        const b=document.createElement('button');
+        b.type='button';
+        b.textContent=label;
+        b.addEventListener('click',function(event){
+            if(event.isTrusted) call.call(this);
+        });
+        group.append(b);
+        return b;
+    }
+    action('View logs',()=>debug.toggleView());
+    action('📋 Copy Logs to Clipboard',function(){ void debug.copy(this); });
+    return group;
+}
+function deckPanel(panel, extra) {
+    if(!panel) return null;
+    const before = [panel.hidden,panel.getAttribute("aria-hidden"),panel.classList.contains('open'),panel.open];
+    return {panel,show(){
+        panel.hidden=false;
+        panel.removeAttribute("aria-hidden");
+        if(panel.tagName==='DETAILS')panel.open=true;
+        panel.classList.add('open');
+        extra?.(true);
+    },restore(){
+        panel.hidden=before[0];
+        if(before[1]!==null)panel.setAttribute('aria-hidden',before[1]);
+        if(panel.tagName==='DETAILS')panel.open=before[3];
+        panel.classList.toggle('open',before[2]);
+        extra?.(false);
+    }};
+}
+
+// Donation UI Module 1.4, inline in-game option. Real-money control omitted pending permission.
+function deckSupport(owner) {
+    const tornUserId='2954173';
+const tipLink =
+    document.createElement("a");
+
+tipLink.href =
+    "https://www.torn.com/item.php";
+
+tipLink.target =
+    "_blank";
+
+tipLink.rel =
+    "noopener noreferrer";
+
+tipLink.className =
+    "tw-support-btn tw-torn-tip";
+
+tipLink.title =
+    `Opens Items - search "Xanax", ` +
+    `tap Send, enter ThaWookie ` +
+    `[${tornUserId}]`;
+
+tipLink.setAttribute(
+    "aria-label",
+    `Send a Xanax tip to ThaWookie ` +
+    `[${tornUserId}]`
+);
+
+tipLink.textContent =
+    "💊 Send a Xanax Tip";
+    tipLink.classList.add('wd-tip');
+    tipLink.dataset.wdSupport=owner;
+    tipLink.style.cssText='display:inline-flex;align-items:center;min-height:36px;color:#a4f1f2;background:#12303a;border:1px solid #366675;border-radius:7px;padding:5px 10px;font:600 13px system-ui;text-decoration:none';
+    return tipLink;
+}
+
 
     function debugLog(level, message, meta = null) {
         MyDebug.log({
@@ -84,8 +297,12 @@
 
     let mainStyleInjected = false;
 
+    const nativePrefs=typeof PDA_storage!=='undefined'&&PDA_storage?.get&&PDA_storage?.set?PDA_storage:null;
+    let nativePrior, nativeQueue=Promise.resolve();
+    try{nativePrior=await nativePrefs?.get(STORAGE_KEY,null);}catch{MyDebug.warn({event:'Native storage read failed'});}
     const GMCompat = Object.freeze({
         get(key, fallback) {
+            if(key===STORAGE_KEY && nativePrior!=null)return nativePrior;
             try {
                 if (typeof GM_getValue === "function") {
                     return GM_getValue(key, fallback);
@@ -110,19 +327,27 @@
         },
 
         set(key, value) {
+            if(nativePrefs&&key===STORAGE_KEY){
+                const copy={...value};nativePrior=copy;
+                nativeQueue=nativeQueue.then(()=>nativePrefs.set(key,copy)).then(ok=>{if(ok===false)throw Error();wdReport(true);}).catch(()=>{
+                    wdReport(false);MyDebug.warn({event:'Native save failed'});
+                });
+                return true;
+            }
             try {
                 if (typeof GM_setValue === "function") {
-                    GM_setValue(key, value);
+                    if(GM_setValue(key,value)===false)throw Error("Storage denied");wdReport(true);
                     return true;
                 }
             } catch (error) {
-                debugLog("WARN", "GM_setValue failed; using localStorage fallback.", {
+                debugLog("WARN", "GM_setValue failed.", {
                     key,
                     error: serializeError(error)
                 });
             }
 
             try {
+                if(typeof GM_setValue==='function'){wdReport(false);return false;}
                 localStorage.setItem(`tgh:${key}`, JSON.stringify(value));
                 return true;
             } catch (error) {
@@ -277,15 +502,7 @@
             }
         }
 
-        /*
-         * v1.4.0 stored an API key for a health-based outcome heuristic.
-         * v1.5.0 does not use the Torn API at all. Remove the obsolete key
-         * during migration rather than retaining a secret the script no
-         * longer needs.
-         */
-        GMCompat.remove("gh_apiKey");
-        GMCompat.remove("gh_debugEnabled");
-
+        // Legacy fields are untouched for rollback. The previous key is never read.
         if (!foundLegacy) {
             return null;
         }
@@ -294,7 +511,7 @@
         GMCompat.set(STORAGE_KEY, result);
 
         for (const oldKey of Object.values(legacyMap)) {
-            GMCompat.remove(oldKey);
+            void oldKey; // Retain previous settings for rollback.
         }
 
         debugLog("INFO", "Migrated legacy Game Hunting settings to v2 storage.");
@@ -312,7 +529,7 @@
 
     function saveSettings(nextSettings) {
         settings = sanitizeSettings(nextSettings);
-        GMCompat.set(STORAGE_KEY, settings);
+        if(!GMCompat.set(STORAGE_KEY, settings)){wdReport(false);return null;}
         return settings;
     }
 
@@ -1557,8 +1774,8 @@
 
         button.classList.toggle("tgh-monitor-active", settings.monitorOn);
         button.textContent = settings.monitorOn
-            ? "Monitor: ON — hiding non-matches"
-            : "Monitor: OFF — dim only";
+            ? "Monitor: ON - hiding non-matches"
+            : "Monitor: OFF - dim only";
         button.setAttribute("aria-pressed", settings.monitorOn ? "true" : "false");
     }
 
@@ -1602,315 +1819,7 @@
         updateMonitorButton();
     }
 
-    /* ============================================================
-     * 14. EMBEDDED DONATION UI MODULE
-     *     Adapted from Donation_UI_Module.user.js v1.4.
-     *     Embedded in settings only; no second DOM observer needed.
-     * ============================================================ */
 
-    const DonationSettingsModule = (() => {
-        const CONFIG = Object.freeze({
-            bmcId: "bittick1c",
-            tornUserId: "2954173",
-            styleId: "tgh-donation-settings-style"
-        });
-
-        let coffeeInstance = 0;
-
-        function injectStyles() {
-            if (document.getElementById(CONFIG.styleId)) return;
-
-            const style = document.createElement("style");
-            style.id = CONFIG.styleId;
-            style.textContent = `
-                .tgh-support-controls {
-                    display: grid;
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
-                    gap: 8px;
-                    font-family: Arial, sans-serif;
-                }
-
-                .tgh-support-btn {
-                    box-sizing: border-box;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    min-height: 40px;
-                    padding: 10px 15px;
-                    border-radius: 8px;
-                    font-size: 13px;
-                    font-weight: bold;
-                    line-height: 1.2;
-                    text-align: center;
-                    text-decoration: none !important;
-                    cursor: pointer;
-                    user-select: none;
-                    -webkit-tap-highlight-color: transparent;
-                    touch-action: manipulation;
-                }
-
-                .tgh-support-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-
-                .tgh-bmc {
-                    position: relative;
-                    overflow: hidden;
-                    isolation: isolate;
-                    gap: 6px;
-                    min-width: 0;
-                    padding: 6px 12px;
-                    background: #FFDD00;
-                    color: #000 !important;
-                    border: 1px solid #FFDD00;
-                    border-radius: 6px;
-                    font-size: 11px;
-                    font-weight: 600;
-                    transition: opacity .15s ease, transform .15s ease;
-                }
-
-                .tgh-bmc > * { position: relative; z-index: 1; }
-                .tgh-bmc:hover { opacity: .9; }
-                .tgh-bmc:active { transform: scale(.97); }
-
-                @keyframes tgh-coffee-cup-hop {
-                    0% { transform: translateY(0) scale(1,1); }
-                    18% { transform: translateY(.5px) scale(1.08,.9); }
-                    32% { transform: translateY(-2px) scale(.94,1.08); }
-                    50% { transform: translateY(-3px) scale(1,1); }
-                    68% { transform: translateY(0) scale(1.1,.88); }
-                    84% { transform: translateY(0) scale(.97,1.03); }
-                    100% { transform: translateY(0) scale(1,1); }
-                }
-
-                .tgh-coffee-cup {
-                    position: relative;
-                    display: inline-flex;
-                    flex-shrink: 0;
-                    transform-origin: 50% 100%;
-                    animation: tgh-coffee-cup-hop 2.4s cubic-bezier(.4,0,.5,1) infinite;
-                }
-
-                .tgh-coffee-cup > svg { position: relative; z-index: 1; display: block; }
-
-                .tgh-coffee-cup::before,
-                .tgh-coffee-cup::after {
-                    content: "";
-                    position: absolute;
-                    bottom: 74%;
-                    width: 2px;
-                    height: 4px;
-                    border-radius: 999px;
-                    background: linear-gradient(to top, rgba(90,58,36,.5), rgba(90,58,36,0));
-                    opacity: 0;
-                    pointer-events: none;
-                    will-change: transform, opacity;
-                }
-
-                .tgh-coffee-cup::before { left: 27%; animation: tgh-coffee-steam 2.8s ease-out infinite; }
-                .tgh-coffee-cup::after { left: 45%; animation: tgh-coffee-steam 2.8s ease-out infinite; animation-delay: -1.4s; }
-
-                @keyframes tgh-coffee-steam {
-                    0% { opacity: 0; transform: translateY(2px) scale(.6,.5) skewX(0); }
-                    30% { opacity: .7; transform: translateY(0) scale(1,.9) skewX(4deg); }
-                    65% { opacity: .4; transform: translateY(-3px) scale(.85,1.2) skewX(-5deg); }
-                    100% { opacity: 0; transform: translateY(-5px) scale(.5,1.5) skewX(6deg); }
-                }
-
-                .tgh-coffee-fill {
-                    transform: scaleY(.15);
-                    transform-origin: 50% 100%;
-                    animation: tgh-coffee-refill 7s cubic-bezier(.45,0,.55,1) infinite;
-                }
-
-                @keyframes tgh-coffee-refill {
-                    0% { transform: scaleY(.15); }
-                    30% { transform: scaleY(.95); }
-                    55% { transform: scaleY(.75); }
-                    80% { transform: scaleY(.3); }
-                    100% { transform: scaleY(.15); }
-                }
-
-                .tgh-bmc:hover .tgh-coffee-fill {
-                    animation: tgh-coffee-fill-to-full .45s cubic-bezier(.4,0,.2,1) forwards;
-                }
-
-                @keyframes tgh-coffee-fill-to-full { to { transform: scaleY(1); } }
-
-                .tgh-bmc::after {
-                    content: "";
-                    position: absolute;
-                    top: 0;
-                    bottom: 0;
-                    left: -60%;
-                    width: 45%;
-                    pointer-events: none;
-                    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,.15) 35%, rgba(255,255,255,.75) 50%, rgba(255,255,255,.15) 65%, transparent 100%);
-                    transform: skewX(-18deg);
-                    will-change: transform;
-                    animation: tgh-coffee-glare 5s cubic-bezier(.5,0,.5,1) infinite;
-                }
-
-                @keyframes tgh-coffee-glare {
-                    0% { transform: translateX(0) skewX(-18deg); }
-                    22%, 100% { transform: translateX(400%) skewX(-18deg); }
-                }
-
-                .tgh-coffee-label {
-                    display: grid;
-                    align-items: center;
-                    justify-items: center;
-                    min-width: 0;
-                }
-
-                .tgh-coffee-label > span {
-                    grid-area: 1 / 1;
-                    white-space: nowrap;
-                    transform-origin: 50% 50%;
-                    will-change: opacity, transform, filter;
-                    animation: tgh-coffee-label-drip 7s cubic-bezier(.65,0,.35,1) infinite;
-                }
-
-                .tgh-coffee-label > span:nth-child(2) { animation-delay: -3.5s; }
-
-                @keyframes tgh-coffee-label-drip {
-                    0%, 34% { opacity: 1; transform: translateY(0) scale(1,1); filter: blur(0); }
-                    38% { opacity: .5; transform: translateY(2px) scale(.94,1.08); filter: blur(1.2px); }
-                    42% { opacity: 0; transform: translateY(9px) scale(1.06,.5); filter: blur(4px); }
-                    42.01%, 92% { opacity: 0; transform: translateY(-9px) scale(1.06,.5); filter: blur(4px); }
-                    96% { opacity: 1; transform: translateY(1px) scale(1.05,.9); filter: blur(0); }
-                    98% { opacity: 1; transform: translateY(0) scale(.99,1.03); filter: blur(0); }
-                    100% { opacity: 1; transform: translateY(0) scale(1,1); filter: blur(0); }
-                }
-
-                .tgh-torn-tip {
-                    background: #8ab63d;
-                    color: #fff !important;
-                    border: 1px solid #6a8c2f;
-                    box-shadow: 0 4px 6px rgba(0,0,0,.3);
-                    transition: transform .2s ease, background-color .2s ease;
-                }
-
-                .tgh-torn-tip:active { transform: scale(.95); }
-
-                @media (max-width: 520px) {
-                    .tgh-support-controls { grid-template-columns: 1fr; }
-                    .tgh-support-btn { width: 100%; }
-                }
-
-                @media (prefers-reduced-motion: reduce) {
-                    .tgh-coffee-cup,
-                    .tgh-coffee-cup::before,
-                    .tgh-coffee-cup::after,
-                    .tgh-coffee-fill,
-                    .tgh-coffee-label > span,
-                    .tgh-bmc::after { animation: none; }
-                    .tgh-coffee-fill { transform: scaleY(.8); }
-                    .tgh-coffee-label > span { opacity: 0; filter: none; transform: none; }
-                    .tgh-coffee-label > span:nth-child(2) { opacity: 1; }
-                }
-            `;
-
-            (document.head || document.documentElement).appendChild(style);
-        }
-
-        function buildCoffeeButton() {
-            coffeeInstance += 1;
-            const clipId = `tgh-coffee-clip-${coffeeInstance}`;
-            const namespace = "http://www.w3.org/2000/svg";
-
-            const link = document.createElement("a");
-            link.className = "tgh-support-btn tgh-bmc";
-            link.href = `https://www.buymeacoffee.com/${encodeURIComponent(CONFIG.bmcId)}`;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.title = "Support ThaWookie";
-            link.setAttribute("aria-label", "Buy me a coffee — support ThaWookie");
-
-            const cup = document.createElement("span");
-            cup.className = "tgh-coffee-cup";
-            cup.setAttribute("aria-hidden", "true");
-
-            const svg = document.createElementNS(namespace, "svg");
-            svg.setAttribute("width", "16");
-            svg.setAttribute("height", "16");
-            svg.setAttribute("viewBox", "0 0 24 24");
-            svg.setAttribute("fill", "none");
-            svg.setAttribute("stroke", "currentColor");
-            svg.setAttribute("stroke-width", "1.5");
-
-            const defs = document.createElementNS(namespace, "defs");
-            const clipPath = document.createElementNS(namespace, "clipPath");
-            clipPath.setAttribute("id", clipId);
-            const clipShape = document.createElementNS(namespace, "path");
-            clipShape.setAttribute("d", "M5 8h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8z");
-            clipPath.appendChild(clipShape);
-            defs.appendChild(clipPath);
-            svg.appendChild(defs);
-
-            const coffeeFill = document.createElementNS(namespace, "rect");
-            coffeeFill.setAttribute("class", "tgh-coffee-fill");
-            coffeeFill.setAttribute("x", "5");
-            coffeeFill.setAttribute("y", "8");
-            coffeeFill.setAttribute("width", "11");
-            coffeeFill.setAttribute("height", "9");
-            coffeeFill.setAttribute("fill", "#6f4e37");
-            coffeeFill.setAttribute("stroke", "none");
-            coffeeFill.setAttribute("clip-path", `url(#${clipId})`);
-            svg.appendChild(coffeeFill);
-
-            const body = document.createElementNS(namespace, "path");
-            body.setAttribute("stroke-linecap", "round");
-            body.setAttribute("stroke-linejoin", "round");
-            body.setAttribute("d", "M5 8h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8z");
-            svg.appendChild(body);
-
-            const handle = document.createElementNS(namespace, "path");
-            handle.setAttribute("stroke-linecap", "round");
-            handle.setAttribute("stroke-linejoin", "round");
-            handle.setAttribute("d", "M16 9h2.5a2.5 2.5 0 0 1 0 5H16");
-            svg.appendChild(handle);
-
-            cup.appendChild(svg);
-            link.appendChild(cup);
-
-            const label = document.createElement("span");
-            label.className = "tgh-coffee-label";
-            label.setAttribute("aria-hidden", "true");
-
-            const first = document.createElement("span");
-            first.textContent = "Support the project?";
-            const second = document.createElement("span");
-            second.textContent = "Buy me a coffee";
-
-            label.append(first, second);
-            link.appendChild(label);
-            return link;
-        }
-
-        function buildTornTipButton() {
-            const link = document.createElement("a");
-            link.className = "tgh-support-btn tgh-torn-tip";
-            link.href = "https://www.torn.com/item.php";
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.title = `Opens Items — search \"Xanax\", tap Send, enter ThaWookie [${CONFIG.tornUserId}]`;
-            link.setAttribute("aria-label", `Send a Xanax tip to ThaWookie [${CONFIG.tornUserId}]`);
-            link.textContent = "💊 Send a Xanax Tip";
-            return link;
-        }
-
-        function mount(target) {
-            if (!target) return;
-            injectStyles();
-            target.replaceChildren();
-
-            const controls = document.createElement("div");
-            controls.className = "tgh-support-controls";
-            controls.append(buildCoffeeButton(), buildTornTipButton());
-            target.appendChild(controls);
-        }
-
-        return Object.freeze({ mount });
-    })();
 
     /* ============================================================
      * 15. SETTINGS MODAL / TEST EXTRACTION
@@ -1919,6 +1828,7 @@
     let modalKeyHandler = null;
 
     function closeSettingsModal() {
+        if(wd?.mounted&&wd.close())return;
         if (modalKeyHandler) {
             document.removeEventListener("keydown", modalKeyHandler);
             modalKeyHandler = null;
@@ -1959,7 +1869,8 @@
         return input;
     }
 
-    function openSettingsModal() {
+    function openSettingsModal(fromDeck=false) {
+        if(fromDeck!==true&&wd?.select())return;
         if (!document.body || document.getElementById("tgh-modal-backdrop")) return;
         injectMainStyles();
 
@@ -2052,14 +1963,14 @@
 
         const architectureNote = document.createElement("div");
         architectureNote.className = "tgh-note";
-        architectureNote.textContent = "v1.5.0 is DOM-only: no Torn API key, no polling, no automated attack or game action. It reacts to Torn/FFScouter DOM changes and only opens a profile for manual action.";
+        architectureNote.textContent = "v1.5.1 is DOM-only: no Torn API key, no polling, no automated attack or game action. It reacts to Torn/FFScouter DOM changes and only opens a profile for manual action.";
 
         const supportHeading = document.createElement("h3");
         supportHeading.textContent = "Support Development";
 
         const supportSlot = document.createElement("div");
         supportSlot.className = "tgh-support-slot";
-        DonationSettingsModule.mount(supportSlot);
+        wdLocal(supportSlot); debugButton.dataset.wdDiagnostics='';copyButton.dataset.wdDiagnostics='';
 
         const actions = document.createElement("div");
         actions.className = "tgh-actions";
@@ -2130,7 +2041,7 @@
         });
 
         saveButton.addEventListener("click", () => {
-            saveSettings({
+            const committed=saveSettings({
                 minFF: minFF.value,
                 maxFF: maxFF.value,
                 minStat: minStat.value,
@@ -2144,6 +2055,7 @@
                 includeFullRowHTML: includeHtml.input.checked
             });
 
+            if(!committed){output.textContent="Could not save settings.";return;}
             if (active) ensureRecentWinnersPanel();
             updateMonitorButton();
             reprocessAllRows("settings-save");
@@ -2192,7 +2104,10 @@
             };
 
             if (options.includeHTML) {
-                record.rowHTML = row.innerHTML;
+                const sanitized=row.cloneNode(true);
+                for(const el of sanitized.querySelectorAll('input,textarea,script,style,iframe,form'))el.remove();
+                for(const el of sanitized.querySelectorAll('*'))for(const a of Array.from(el.attributes))if(!['class','role','type'].includes(a.name))el.removeAttribute(a.name);
+                record.rowHTML = sanitized.innerHTML.slice(0,5000).replace(/\b[a-zA-Z0-9]{16}\b/g,'[redacted]');
             }
 
             return record;
@@ -2306,6 +2221,13 @@
 
     function bootstrap() {
         installHistoryHooks();
+        wdJoin(()=>{
+            openSettingsModal(true);
+            const modal=document.getElementById('tgh-modal');
+            if(!modal)return null;
+            const bg=modal.parentElement;bg.hidden=true;bg.style.display='none';
+            return {panel:modal,restore(){closeSettingsModal();}};
+        });
         GMCompat.registerMenu("Game Hunting Settings", openSettingsModal);
         GMCompat.registerMenu("Toggle Game Hunting Debugger", () => MyDebug.toggleView());
 
@@ -2320,38 +2242,49 @@
     }
 
     bootstrap();
-})();
-
-/* ========================================================================
- * MANDATORY MODULAR DEBUGGER MODULE
- * Source: userscript-debugger-module.js v1.0.2
- * Appended verbatim below (except no metadata block was present in source).
- * ======================================================================== */
 /**
  * File: userscript-debugger-module.js
- * Version: 1.0.2
- * Advanced Modular Userscript Debugger Engine
- * Author: Github.com/ShavedW00kie/
- * Optimized for Desktop PC, Mobile Browsers, and TornPDA Native WebViews
- *
+ * Version: 1.0.5
+ * Module ID: userscript-debugger-module
+ * 2026-12-12: preserve named counters, filter private fields before clipping,
+ * stop on focus loss or detach, batch watch paints and isolate debugger UI.
+ * In-memory only. No network, storage, interception or independent matches.
+ * Send reviewed event names, numeric counts/statuses and route templates only.
+ * Never supply page text, raw responses, secrets, proxies or personal data.
+ * Filters cannot identify arbitrary prose or private application identifiers.
+ * Structural selectors are best effort. Review reports before sharing.
+ * Limits below count UTF-16 units. Copy includes all retained entries.
+ * Sample up to 8 changes per delivery, retain 40. Re-pick after replacement.
+ * Host owns settings, donations and teardown. If GM_info.script.name is
+ * unavailable use the literal host name. Bind once per mounted settings row.
+ * Keep the toggle and Copy Logs to Clipboard beside the support controls.
+ * Frozen API. log(message, level="INFO"), info/warn/error(message), clear(),
+ * stopInspection() and destroy() return undefined. toggleView() returns
+ * visibility. inspect(), inspectElement(node) and watchElement(node=selection)
+ * return success booleans. getInspectionReport() returns plain text.
+ * copy(button=null) and copyInspection(button=null) resolve to booleans.
+ * Only use inspection on the page the user opened and is actively viewing.
+ * Blur ends selection. Stop watch retains only selection lifecycle tracking.
+ * Clipboard fallback briefly creates a read-only textarea in the page.
+ * Reserved count labels are literal only as keys. Other ambiguous credential-
+ * shaped names get distinct masked labels. No raw headers or stack traces.
+ * Advanced Modular Userscript Debugger with optional DOM Inspector
+ * Author: ShavedW00kie (Torn: ThaWookie [2954173] )
+ * Namespace: https://github.com/ShavedW00kie/
+ * Target: Embedded inside a Torn.com userscript IIFE (desktop and TornPDA).
  * License: BSD-3-Clause
  *
  * Copyright (c) 2026 ShavedW00kie
- *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
- *
  * 1. Redistributions of source code must retain the above copyright notice,
  *    this list of conditions and the following disclaimer.
- *
  * 2. Redistributions in binary form must reproduce the above copyright notice,
  *    this list of conditions and the following disclaimer in the documentation
  *    and/or other materials provided with the distribution.
- *
- * 3. Neither the name of the copyright holder nor the names of its
- *    contributors may be used to endorse or promote products derived from
- *    this software without specific prior written permission.
- *
+ * 3. Neither the name of the copyright holder nor the names of its contributors
+ *    may be used to endorse or promote products derived from this software
+ *    without specific prior written permission.
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
  * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
  * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
@@ -2363,942 +2296,814 @@
  * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
- */
-
-/**
- * initializeModularDebugger()
  *
- * Creates an isolated debugger instance for a userscript.
+ * Integration inside the host userscript's IIFE, AFTER this function definition:
+ *   const MyDebug = initializeModularDebugger(GM_info.script.name);
+ *   MyDebug.log("Ready");
+ *   bugButton.addEventListener("click", () => MyDebug.toggleView());
+ *   copyButton.addEventListener("click", function () { void MyDebug.copy(this); });
+ *   // Optional: MyDebug.inspect(), MyDebug.inspectElement(element),
+ *   // MyDebug.watchElement(element), MyDebug.stopInspection(), MyDebug.destroy().
  *
- * Public API:
- *   MyDebug.log(message)
- *   MyDebug.info(message)
- *   MyDebug.warn(message)
- *   MyDebug.error(message)
- *   MyDebug.copy(buttonElement)
- *   MyDebug.toggleView()
- *   MyDebug.clear()
- *
- * Example:
- *
- * const MyDebug = initializeModularDebugger(GM_info.script.name);
- *
- * MyDebug.log("Script initialized.");
- * MyDebug.error("Something went wrong.");
- *
- * // Settings UI:
- * debugButton.onclick = () => MyDebug.toggleView();
- * copyButton.onclick = function () {
- *     MyDebug.copy(this);
- * };
+ * This file is a source module, not an independently installable userscript.
+ * The host userscript supplies its own ==UserScript== metadata and IIFE.
  */
 function initializeModularDebugger(scriptNamespace) {
     "use strict";
+    if (scriptNamespace === undefined) scriptNamespace = "App";
 
-    if (typeof scriptNamespace === "undefined") {
-        scriptNamespace = "App";
-    }
 
-    /* ============================================================
-     * 1. INSTANCE ISOLATION
-     * ============================================================ */
-
-    const randomSuffix = (() => {
+    const randomId = (() => {
         try {
-            if (
-                typeof crypto !== "undefined" &&
-                typeof crypto.randomUUID === "function"
-            ) {
+            if (typeof crypto !== "undefined" && crypto.randomUUID) {
                 return crypto.randomUUID().replace(/-/g, "");
             }
-        } catch (_) {
-            // Fall through to compatibility fallback.
-        }
-
-        return Math.random()
-            .toString(36)
-            .slice(2, 11) +
-            Date.now().toString(36);
+        } catch (_) { /* WebView fallback. */ }
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
     })();
-
-    const prefix = `us-debug-${randomSuffix}`;
-
-    const CONTAINER_ID = `${prefix}-box`;
-    const LOG_AREA_ID = `${prefix}-logs`;
-
-    /* ============================================================
-     * 2. MEMORY LIMITS
-     * ============================================================ */
-
-    /*
-     * Clipboard-safe baseline.
-     *
-     * JavaScript strings are UTF-16. This limit is intentionally
-     * character-based rather than byte-based because browser clipboard
-     * implementations differ in their handling of Unicode.
-     */
-    const CLIPBOARD_MAX_CHARS = 10 * 1024 * 1024;
-
-    /*
-     * Reserve approximately 900 KiB of headroom.
-     *
-     * Effective maximum retained log buffer:
-     * approximately 9.1 million characters.
-     */
-    const BUFFER_REDUCTION_MARGIN = 900 * 1024;
-
-    const MAX_LOG_STRING_LENGTH =
-        CLIPBOARD_MAX_CHARS - BUFFER_REDUCTION_MARGIN;
-
-    /*
-     * Never allow one pathological message to exceed the entire
-     * configured buffer.
-     */
-    const MAX_SINGLE_LOG_LENGTH = MAX_LOG_STRING_LENGTH;
-
-    /* ============================================================
-     * 3. INTERNAL STATE
-     * ============================================================ */
-
+    const id = `tw-debug-${randomId}`;
+    const LIMITS = Object.freeze({
+        buffer: (10 * 1024 * 1024) - (900 * 1024),
+        entry: 64 * 1024,
+        renderEntries: 180,
+        renderChars: 128 * 1024,
+        report: 15000,
+        html: 6000,
+        parents: 6,
+        children: 12,
+        nodes: 65,
+        mutations: 40
+    });
     const state = {
-        logs: [],
-        currentBufferLength: 0,
-
-        domElements: {
-            container: null,
-            logArea: null
-        },
-
-        observer: null,
-        observerAttached: false,
-
-        destroyed: false
+        logs: [], head: 0, length: 0, destroyed: false, 
+        controls: new Map(), frames: new Set(), statuses: new Map(), resizeObserver: null,
+        root: null, logArea: null, inspector: null, inspectorText: null,
+        style: null, statusBar: null, highlight: null,
+        panelMode: "logs", selected: null, picking: false,
+        watching: false, changeLog: [],
+        observer: null, parentObserver: null, uiObserver: null,
+        observedBody: null, renderPending: false,
+        pendingMutations: 0, mutationLogPending: false,
+        viewportListeners: false, highlightPending: false
     };
+    const SENSITIVE = /(?:key$|headers?|payload|postdata|requestbody|response(?!Status|Time|Code|Count)|body$|private|^form|formData|value$|^text$|pageText|innerText|textContent|html|stack|url|href|query|^data$|api[_-]?key|apikey|token|auth|authorization|cookie|secret|passwd|password|csrf|session|bearer|credential|client[_-]?secret|refresh[_-]?token|access[_-]?token)/i;
+    const SAFE_ATTRIBUTES = new Set([
+        "id", "class", "role", "type", "aria-expanded",
+        "aria-hidden", "data-testid", "data-test", "data-role", "data-state"
+    ]);
 
-    /* ============================================================
-     * 4. DOM UTILITIES
-     * ============================================================ */
-
-    function getDocumentBody() {
-        return document && document.body
-            ? document.body
-            : null;
+    /* ---------- Redacted, bounded logging ---------- */
+    const counters = new Set(["outsideContainer", "comparisonErrors"]);
+    const namespace = typeof scriptNamespace === "string" ? redact(scriptNamespace) : "App";
+    function redact(value) {
+        const text = String(value);
+        // Drop whole credential-bearing lines, including multi-cookie tails.
+        // Match each assignment name once even on long repeated input.
+        const clean = /[:=]|\b(?:bearer|basic|apikey)\s/i.test(text) ?
+            text.split(/\r?\n/).map(line => {
+                if (/\b(?:bearer|basic|apikey)\s/i.test(line)) return "[REDACTED]";
+                const assignment = /(?:^|[^\w-])([\w-]+)["']?\s*[:=]/g;
+                let match;
+                while ((match = assignment.exec(line))) {
+                    if (SENSITIVE.test(match[1])) return "[REDACTED]";
+                    assignment.lastIndex--; // Reuse the delimiter for chained assignments.
+                }
+                return line;
+            }).join("\n") : text;
+        return clean
+            .replace(/(?:[a-z][\w+.-]{0,20}:\/\/|\/\/|(?:^|\s)\/[^\s?]*[?#]|\?\w+=|\b(?:data|javascript|mailto):)[^\s]*/gi, "[URL OMITTED]")
+            .replace(/(^|[^A-Za-z0-9])[A-Za-z0-9]{16}(?![A-Za-z0-9])/g, "$1[POSSIBLE KEY REDACTED]");
+    }
+    function fieldName(result, key) {
+        const base = counters.has(key) ? key : trim(redact(key), 160);
+        let name = base;
+        for (let i = 2; Object.prototype.hasOwnProperty.call(result, name); i++) name = base + "#" + i;
+        return name;
     }
 
-    function getExistingContainer() {
-        return document.getElementById(CONTAINER_ID);
-    }
-
-    function isContainerAttached() {
-        return Boolean(
-            state.domElements.container &&
-            state.domElements.container.isConnected
-        );
-    }
-
-    function ensureObserver() {
-        if (
-            state.observerAttached ||
-            typeof MutationObserver === "undefined"
-        ) {
-            return;
+    // Does not call getters or toJSON. Proxies can still execute traps; never
+    // deliberately pass hostile proxies to an in-process diagnostic function.
+    function safeSerialize(value) {
+        let remaining = 240;
+        const path = new WeakSet();
+        function visit(item, depth) {
+            if (--remaining < 0) return "[Traversal limit]";
+            if (typeof item === "string") return trim(redact(item), 8192);
+            if (typeof item === "number" && /^\d{16}$/.test(String(item))) return "[POSSIBLE KEY REDACTED]";
+            if (item === null || typeof item === "boolean" || typeof item === "number") return item;
+            if (typeof item === "undefined") return "[undefined]";
+            if (typeof item === "bigint" || typeof item === "symbol") return redact(item);
+            if (typeof item === "function") return "[Function]";
+            if (path.has(item)) return "[Circular]";
+            if (depth >= 5) return "[Depth limit]";
+            path.add(item);
+            try {
+                const result = Object.create(null);
+                let count = 0;
+                // Lazy stack formatting can invoke custom message/name getters.
+                if (item instanceof Error) {
+                    for (const key of ["name", "message"]) {
+                        const d = Object.getOwnPropertyDescriptor(item, key);
+                        result[key] = d && "value" in d ? visit(d.value, depth + 1) : "[Unavailable/accessor]";
+                    }
+                    result.stack = "[REDACTED]";
+                }
+                if (typeof Node === "function" && item instanceof Node) return "[DOM omitted]";
+                // for-in permits early exit without allocating Object.keys for
+                // every property. Reflection itself is not a hard time limit.
+                for (const key in item) {
+                    if (!Object.prototype.hasOwnProperty.call(item, key)) continue;
+                    if (++count > 40 || remaining <= 0) { result["[Truncated]"] = true; break; }
+                    const descriptor = Object.getOwnPropertyDescriptor(item, key);
+                    if (item instanceof Error && ["name", "message", "stack"].includes(key)) continue;
+                    result[fieldName(result, key)] = SENSITIVE.test(key) ? "[REDACTED]"
+                        : descriptor && "value" in descriptor ? visit(descriptor.value, depth + 1) : "[Accessor omitted]";
+                }
+                return result;
+            } catch (_) { return "[Unserializable]"; }
+            finally { path.delete(item); }
         }
-
-        const body = getDocumentBody();
-
-        if (!body) {
-            return;
+        try {
+            if (typeof value === "string") return trim(redact(value), LIMITS.entry);
+            return JSON.stringify(visit(value, 0));
+        } catch (_) { return "[Unserializable]"; }
+    }
+    function scheduleFrame(callback) {
+        if (state.destroyed) return;
+        if (typeof requestAnimationFrame !== "function") { callback(); return; }
+        const handle = requestAnimationFrame(() => {
+            state.frames.delete(handle);
+            if (!state.destroyed) callback();
+        });
+        state.frames.add(handle);
+    }
+    function trim(text, max) {
+        text = String(text);
+        return text.length > max ? `${text.slice(0, Math.max(0, max - 17))}[TRUNCATED]` : text;
+    }
+    function log(message, level = "INFO") {
+        if (state.destroyed) return;
+        const label = typeof level === "string" && /^(INFO|WARN|ERROR|DEBUG)$/i.test(level) ? level.toUpperCase() : "INFO";
+        const timestamp = new Date().toISOString();
+        const entry = trim(`[${timestamp}] [${label}] ${safeSerialize(message)}`, LIMITS.entry);
+        const size = entry.length + 1;
+        while (state.head < state.logs.length && state.length + size > LIMITS.buffer) {
+            state.length -= state.logs[state.head].length + 1;
+            state.logs[state.head++] = null; // Release pruned strings immediately.
         }
+        if (state.head > 2048) { state.logs = state.logs.slice(state.head); state.head = 0; }
+        state.logs.push(entry);
+        state.length += size;
+        queueRender();
+    }
+    const info = message => log(message, "INFO");
+    const warn = message => log(message, "WARN");
+    const error = message => log(message, "ERROR");
+    function clear() {
+        state.logs.length = 0;
+        state.head = 0;
+        state.length = 0;
+        renderLogs();
+    }
+    function queueRender() {
+        if (!state.logArea || !state.root || state.root.hidden || state.panelMode !== "logs") return;
+        if (state.renderPending) return;
+        state.renderPending = true;
+        scheduleFrame(() => { state.renderPending = false; renderLogs(); });
+    }
+    function renderLogs() {
+        if (state.destroyed || !state.root || state.root.hidden || !state.logArea || !state.logArea.isConnected || state.panelMode !== "logs") return;
+        const subset = [];
+        let chars = 0;
+        for (let i = state.logs.length - 1; i >= state.head && subset.length < LIMITS.renderEntries; i--) {
+            if (chars + state.logs[i].length + 1 > LIMITS.renderChars) break;
+            subset.unshift(state.logs[i]); chars += state.logs[i].length + 1;
+        }
+        const skipped = state.logs.length - state.head - subset.length;
+        state.logArea.textContent = (skipped ? `[${skipped} earlier entries retained for copying]\n` : "") + subset.join("\n");
+        state.logArea.scrollTop = state.logArea.scrollHeight;
+    }
 
-        state.observer = new MutationObserver(() => {
-            /*
-             * Do not continuously recreate the UI.
-             *
-             * If the user intentionally hides the debugger, the
-             * element still exists and therefore remains untouched.
-             *
-             * If Torn or another page lifecycle removes the element,
-             * the internal references are invalidated so the next
-             * toggleView() can recreate it safely.
-             */
-            if (
-                state.domElements.container &&
-                !state.domElements.container.isConnected
-            ) {
-                state.domElements.container = null;
-                state.domElements.logArea = null;
+    /* ---------- Clipboard (Tampermonkey, TornPDA, browser) ---------- */
+    function copyFallback(text) {
+        if (!document.body) return false;
+        const input = document.createElement("textarea");
+        const previousFocus = document.activeElement;
+        const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
+        const ranges = [];
+        if (selection) for (let i = 0; i < selection.rangeCount; i++) ranges.push(selection.getRangeAt(i).cloneRange());
+        let caret = null;
+        try { if (previousFocus && typeof previousFocus.selectionStart === "number") caret = [previousFocus.selectionStart, previousFocus.selectionEnd, previousFocus.selectionDirection]; } catch (_) {}
+        markUI(input);
+        input.value = text;
+        input.readOnly = true;
+        input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;z-index:-1";
+        try {
+            document.body.appendChild(input);
+            input.focus();
+            input.select();
+            input.setSelectionRange(0, text.length);
+            return Boolean(document.execCommand("copy"));
+        } catch (_) { return false; }
+        finally {
+            input.remove();
+            try { if (previousFocus && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+                if (caret) previousFocus.setSelectionRange(...caret);
+                else if (selection) { selection.removeAllRanges(); ranges.forEach(range => selection.addRange(range)); } } catch (_) { /* Non-focusable element. */ }
+        }
+    }
+    async function writeClipboard(text) {
+        try {
+            if (typeof GM_setClipboard === "function") {
+                if (await Promise.resolve(GM_setClipboard(text, "text")) !== false) return true;
             }
-        });
-
-        state.observer.observe(body, {
-            childList: true,
-            subtree: true
-        });
-
-        state.observerAttached = true;
+        } catch (_) { /* Try modern manager. */ }
+        try {
+            if (typeof GM !== "undefined" && typeof GM.setClipboard === "function") {
+                if (await GM.setClipboard(text, "text") !== false) return true;
+            }
+        } catch (_) { /* Try browser APIs. */ }
+        try {
+            if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (_) { /* Restricted WebView. */ }
+        return copyFallback(text);
+    }
+    function showCopyResult(button, result) {
+        if (state.destroyed || !button || !button.isConnected) return;
+        let saved = state.statuses.get(button);
+        if (saved) clearTimeout(saved.timer);
+        else saved = { nodes: Array.from(button.childNodes), timer: null };
+        button.textContent = result;
+        // This timer is only UI feedback, never element discovery or polling.
+        saved.timer = setTimeout(() => {
+            button.replaceChildren(...saved.nodes);
+            state.statuses.delete(button);
+        }, 1300);
+        state.statuses.set(button, saved);
+    }
+    async function copy(button = null) {
+        if (!active()) return false;
+        const text = state.logs.slice(state.head).join("\n");
+        if (!text) { showCopyResult(button, "Empty"); return false; }
+        const success = await writeClipboard(text);
+        showCopyResult(button, success ? "Copied!" : "Failed");
+        if (!success) warn("Clipboard unavailable. Open debugger to select and copy manually.");
+        return success;
     }
 
-    function appendToBody(element) {
-        const body = getDocumentBody();
+    /* ---------- Safe DOM descriptions ---------- */
+    function isElement(node) { return Boolean(node && node.nodeType === 1 && node.tagName); }
+    function tag(node) { return isElement(node) ? redact(node.tagName.toLowerCase()) : "(none)"; }
+    function safeToken(name) {
+        return /^[\w-]+$/.test(name) && !SENSITIVE.test(name) && redact(name) === name;
+    }
+    function firstChildren(element) {
+        const list = [];
+        for (let child = element.firstElementChild; child && list.length < LIMITS.children; child = child.nextElementSibling) {
+            if (!isOurUI(child)) list.push(child);
+        }
+        return list;
+    }
+    function describe(node) {
+        if (!isElement(node) || isOurUI(node)) return "(none)";
+        let text = tag(node);
+        const nodeId = node.getAttribute("id");
+        if (nodeId && safeToken(nodeId)) text += `#${trim(redact(nodeId), 50)}`;
+        const classes = Array.from(node.classList || []).filter(name => safeToken(name)).slice(0, 3);
+        if (classes.length) text += "." + classes.map(name => trim(redact(name), 48)).join(".");
+        return trim(text, 180);
+    }
+    function selectorSegment(node) {
+        if (!isElement(node)) return "";
+        const nodeId = node.getAttribute("id");
+        if (nodeId && /^[A-Za-z_][\w-]{0,60}$/.test(nodeId) && safeToken(nodeId)) {
+            return `#${nodeId}`;
+        }
+        let part = tag(node);
+        const classNames = Array.from(node.classList || [])
+            .filter(name => /^[A-Za-z_][\w-]{0,45}$/.test(name) && safeToken(name))
+            .slice(0, 2);
+        part += classNames.map(name => `.${name}`).join("");
+        if (node.parentElement) {
+            const same = Array.from(node.parentElement.children).filter(sibling => sibling.tagName === node.tagName);
+            if (same.length > 1) part += `:nth-of-type(${same.indexOf(node) + 1})`;
+        }
+        return part;
+    }
+    function makeSelector(element) {
+        const segments = [];
+        let current = element;
+        for (let step = 0; step < LIMITS.parents && isElement(current); step++) {
+            const segment = selectorSegment(current);
+            segments.unshift(segment);
+            if (segment.startsWith("#")) break;
+            current = current.parentElement;
+        }
+        const selector = segments.join(" > ");
+        if (selector.length > 500) return "(selector exceeds safe length)";
+        if (redact(selector) !== selector) return "(selector omitted: possible credential)";
+        return selector;
+    }
+    function safeAttributeText(element) {
+        const result = [];
+        if (!isElement(element)) return "";
+        for (const attr of Array.from(element.attributes || [])) {
+            if (!SAFE_ATTRIBUTES.has(attr.name) || SENSITIVE.test(attr.name)) continue;
+            if (!attr.value.split(/\s+/).every(safeToken)) continue;
+            if (attr.name !== "class" && /\s/.test(attr.value)) continue;
+            result.push(`${attr.name}="${escapeHTML(trim(redact(attr.value), 90))}"`);
+            if (result.length >= 8) break;
+        }
+        return result.length ? ` ${result.join(" ")}` : "";
+    }
+    function escapeHTML(value) {
+        return String(value).replace(/[&<>"']/g, character => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[character]);
+    }
+    function structuralHTML(element) {
+        let budget = LIMITS.nodes;
+        const skip = /^(script|style|noscript|template|iframe|object|embed)$/i;
+        function recurse(node, depth) {
+            if (!isElement(node) || budget-- <= 0) return "";
+            const name = tag(node);
+            const open = `<${name}${safeAttributeText(node)}>`;
+            if (skip.test(name)) return `${open}[contents omitted]</${name}>`;
+            if (depth >= 2) return `${open}[descendants omitted]</${name}>`;
+            const kids = firstChildren(node);
+            const nested = kids.map(child => recurse(child, depth + 1)).join("\n");
+            const note = node.children.length > LIMITS.children ? "\n[additional children omitted]" : "";
+            return `${open}${nested ? `\n${nested}${note}\n` : "[text omitted]"}</${name}>`;
+        }
+        return trim(recurse(element, 0), LIMITS.html);
+    }
+    function reactRootHint(element) {
+        let node = element;
+        for (let i = 0; i < LIMITS.parents && isElement(node); i++, node = node.parentElement) {
+            const candidateId = node.getAttribute("id") || "";
+            if (/^(?:react-root|root|__next)$/i.test(candidateId) || node.hasAttribute("data-reactroot")) {
+                return `${describe(node)} (heuristic only)`;
+            }
+        }
+        return "Not detected (does not rule out React)";
+    }
+    function getInspectionReport() {
+        const element = state.selected;
+        if (!active() || !isElement(element) || !element.isConnected) return "No element selected.";
+        const ancestors = [];
+        let ancestor = element.parentElement;
+        for (let i = 0; i < LIMITS.parents && isElement(ancestor); i++, ancestor = ancestor.parentElement) {
+            ancestors.push(`  ${i + 1}. ${describe(ancestor)}`);
+        }
+        const children = firstChildren(element)
+            .map((child, index) => `  ${index + 1}. ${describe(child)}`);
+        const page = typeof location !== "undefined" && location.hostname === "www.torn.com"
+            ? "www.torn.com" : "(origin omitted)";
+        return trim([
+            `DOM INSPECTION | ${redact(namespace)}`,
+            `Time: ${new Date().toISOString()}`,
+            `Page (path and query omitted): ${redact(page)}`,
+            `Selected: ${describe(element)}`,
+            `Connected: ${element.isConnected}`,
+            `Selector (best effort): ${makeSelector(element)}`,
+            `React container hint: ${reactRootHint(element)}`,
+            `Parent chain:\n${ancestors.join("\n") || "  (none)"}`,
+            `Immediate children (${element.children.length}):\n${children.join("\n") || "  (none)"}`,
+            `Sibling context: previous=${describe(element.previousElementSibling)}, next=${describe(element.nextElementSibling)}`,
+            `Structural preview (text nodes, form values, URLs and scripts omitted; review attributes before sharing):\n${structuralHTML(element)}`,
+            `Recent observed mutations (${state.changeLog.length}):\n${state.changeLog.join("\n") || "  (none)"}`
+        ].join("\n\n"), LIMITS.report);
+    }
 
-        if (!body || !element) {
+    /* ---------- On-demand DOM selection and mutation watch ---------- */
+    function active() {
+        return !state.destroyed && typeof document !== "undefined" && !document.hidden &&
+            (typeof document.hasFocus !== "function" || document.hasFocus());
+    }
+    function markUI(node) { node.setAttribute("data-tw-debug-ui", ""); }
+    function isOurUI(node) {
+        return Boolean(isElement(node) && ((node.closest && node.closest("[data-tw-debug-ui]")) ||
+            (state.root && state.root.contains(node)) || node === state.highlight));
+    }
+    function leavePage() {
+        if (state.selected || state.picking || state.panelMode === "inspect") stopInspection();
+    }
+    function onVisibility() { if (!active()) leavePage(); }
+    function ensureHighlight() {
+        if (state.destroyed || !state.selected || !state.root || state.root.hidden || state.panelMode !== "inspect") return null;
+        if (state.highlight && state.highlight.isConnected) return state.highlight;
+        if (!document.body) return null;
+        const node = document.createElement("div");
+        markUI(node);
+        node.setAttribute("aria-hidden", "true");
+        node.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #00dbff;box-shadow:0 0 0 1px #001e28;box-sizing:border-box;display:none";
+        document.body.appendChild(node);
+        state.highlight = node;
+        return node;
+    }
+    function updateHighlight() {
+        if (!active()) return;
+        const marker = ensureHighlight();
+        if (!marker) return;
+        const node = state.selected;
+        if (!isElement(node) || !node.isConnected || !state.root || state.root.hidden || state.panelMode !== "inspect") {
+            marker.style.display = "none";
+            return;
+        }
+        const rect = node.getBoundingClientRect();
+        marker.style.display = "block";
+        marker.style.top = `${rect.top}px`;
+        marker.style.left = `${rect.left}px`;
+        marker.style.width = `${rect.width}px`;
+        marker.style.height = `${rect.height}px`;
+    }
+    function onViewportChanged() {
+        if (state.destroyed || !state.selected || state.highlightPending || state.panelMode !== "inspect") return;
+        state.highlightPending = true;
+        scheduleFrame(() => {
+            state.highlightPending = false;
+            updateHighlight();
+        });
+    }
+    function setViewportListeners(enable) {
+        if (typeof window === "undefined" || enable === state.viewportListeners) return;
+        state.viewportListeners = enable;
+        const method = enable ? "addEventListener" : "removeEventListener";
+        window[method]("blur", leavePage);
+        window[method]("pagehide", leavePage);
+        document[method]("visibilitychange", onVisibility);
+        window[method]("scroll", onViewportChanged, true);
+        window[method]("resize", onViewportChanged);
+    }
+    function removeHighlight() {
+        if (state.highlight) { state.highlight.remove(); state.highlight = null; }
+    }
+    function updateInspector() {
+        if (!state.inspectorText || !active() || state.panelMode !== "inspect") return;
+        state.inspectorText.textContent = state.selected ? trim([
+            `Selected: ${describe(state.selected)}`,
+            `Parent: ${describe(state.selected.parentElement)}`,
+            `Children: ${state.selected.children.length}`,
+            `Selector: ${makeSelector(state.selected)}`,
+            `Connected: ${state.selected.isConnected}`,
+            `Watch: ${state.watching ? "ON" : "OFF"} | Changes: ${state.changeLog.length}`
+        ].join("\n"), 1100) : "Tap Pick, then tap a Torn page element.\nNo page data is collected until inspection is used.";
+        if (state.statusBar) state.statusBar.textContent = state.picking ? "PICK MODE: tap a page element or press Esc" : "Inspector idle";
+        updateHighlight();
+    }
+    function suppressPickAction(event) {
+        if (isOurUI(event.target)) return;
+        event.stopImmediatePropagation();
+        // Preserve the browser synthetic click needed for tap selection.
+    }
+    function onPickClick(event) {
+        if (isOurUI(event.target)) return;
+        // Capture before Torn/React click handlers so selecting a link does not navigate.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (isElement(event.target)) inspectElement(event.target);
+        stopPicker();
+    }
+    function onPickKey(event) {
+        if (event.key === "Escape") {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            stopPicker();
+            updateInspector();
+        }
+    }
+    function startPicker() {
+        if (!active() || !state.root || !state.root.isConnected || state.root.hidden || state.picking) return;
+        state.picking = true;
+        document.addEventListener("click", onPickClick, true);
+        ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup"].forEach(type => document.addEventListener(type, suppressPickAction, { capture: true, passive: false }));
+        document.addEventListener("keydown", onPickKey, true);
+        updateInspector();
+    }
+    function stopPicker() {
+        if (!state.picking) return;
+        state.picking = false;
+        document.removeEventListener("click", onPickClick, true);
+        ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup"].forEach(type => document.removeEventListener(type, suppressPickAction, true));
+        document.removeEventListener("keydown", onPickKey, true);
+        updateInspector();
+    }
+    function stopWatch() {
+        if (state.observer) state.observer.disconnect();
+        state.observer = null;
+        state.watching = false;
+        state.pendingMutations = 0;
+        updateInspector();
+    }
+    function handleMutations(mutations) {
+        if (!active()) { leavePage(); return; }
+        if (!state.watching || !state.selected) return;
+        const stamp = new Date().toISOString();
+        let changed = 0;
+        for (const mutation of mutations) {
+            if (changed >= 8) break;
+            if (isOurUI(mutation.target)) continue;
+            if (mutation.type === "childList" &&
+                Array.prototype.every.call(mutation.addedNodes, isOurUI) &&
+                Array.prototype.every.call(mutation.removedNodes, isOurUI)) continue;
+            const detail = mutation.type === "characterData" ? "text node changed (content omitted)" : mutation.type === "attributes"
+                ? `attribute ${mutation.attributeName} on ${describe(mutation.target)}`
+                : `childList (+${mutation.addedNodes.length}/-${mutation.removedNodes.length}) on ${describe(mutation.target)}`;
+            state.changeLog.push(`[${stamp}] ${detail}`);
+            changed++;
+        }
+        while (state.changeLog.length > LIMITS.mutations) state.changeLog.shift();
+        if (changed) {
+            state.pendingMutations += changed;
+            if (!state.mutationLogPending) {
+                state.mutationLogPending = true;
+                scheduleFrame(() => {
+                    state.mutationLogPending = false;
+                    const count = state.pendingMutations;
+                    state.pendingMutations = 0;
+                    if (!active()) { leavePage(); return; }
+                    if (count && state.watching) updateInspector();
+                    if (count && state.watching) log(`DOM watch: ${count} sampled change(s) near ${describe(state.selected)}`, "DEBUG");
+                });
+            }
+        }
+        checkSelection();
+    }
+    function parentOf(node) {
+        return node.parentNode || (node.nodeType === 11 ? node.host : null);
+    }
+    function checkSelection() {
+        if (!state.selected) return;
+        if (!active()) { leavePage(); return; }
+        if (!state.selected.isConnected || isOurUI(state.selected)) {
+            warn("DOM selection detached or replaced. Pick again.");
+            stopInspection();
+        } else if (state.ancestors.some((node, i) => node !==
+            parentOf(i ? state.ancestors[i - 1] : state.selected))) {
+            observeParents();
+        }
+    }
+    function observeParents() {
+        if (state.parentObserver) state.parentObserver.disconnect();
+        state.ancestors = [];
+        if (!state.selected || typeof MutationObserver === "undefined") return;
+        state.parentObserver = new MutationObserver(records => {
+            if (state.watching) handleMutations(records);
+            else checkSelection();
+        });
+        for (let node = state.selected.parentNode; node; node = parentOf(node)) {
+            state.ancestors.push(node);
+            state.parentObserver.observe(node, { childList: true });
+        }
+    }
+    function watchElement(element = state.selected) {
+        if (!active() || !isElement(element) || isOurUI(element) || !element.isConnected || element === document.documentElement || element === document.body) {
+            warn("DOM watch requires a specific element, not the document root/body.");
             return false;
         }
+        if (typeof MutationObserver === "undefined") {
+            warn("MutationObserver is unavailable in this WebView.");
+            return false;
+        }
+        stopWatch();
+        if (element !== state.selected && !inspectElement(element)) return false;
+        state.changeLog.length = 0;
+        // Observe the chosen subtree and direct child lists along its ancestor chain.
+        state.observer = new MutationObserver(handleMutations);
+        state.observer.observe(element, {
+            attributes: true, childList: true, characterData: true, subtree: true,
+            attributeFilter: ["class", "id", "role", "aria-expanded", "hidden", "disabled", "data-state"]
+        });
+        state.watching = true;
+        info(`DOM watch enabled: ${describe(element)}`);
+        updateInspector();
+        return true;
+    }
+    function moveSelection(direction) {
+        const selected = state.selected;
+        if (!isElement(selected)) return;
+        const next = direction === "parent" ? selected.parentElement : selected.firstElementChild;
+        if (next && next !== document.body && next !== document.documentElement) inspectElement(next);
+    }
+    function inspectElement(element) {
+        if (!active() || !isElement(element) || !element.isConnected || (element.ownerDocument && element.ownerDocument !== document) || isOurUI(element) || !ensureUI()) return false;
+        if (state.watching && state.selected !== element) stopWatch();
+        state.selected = element;
+        observeParents();
+        if (state.resizeObserver) state.resizeObserver.disconnect();
+        if (typeof ResizeObserver === "function") {
+            state.resizeObserver = new ResizeObserver(onViewportChanged);
+            state.resizeObserver.observe(element);
+        }
+        state.changeLog.length = 0;
+        showPanel("inspect");
+        info(`DOM selected: ${describe(element)} | ${makeSelector(element)}`);
+        return true;
+    }
+    function inspect() {
+        if (!active() || !showPanel("inspect")) return false;
+        startPicker();
+        return true;
+    }
+    function stopInspection() {
+        stopPicker();
+        stopWatch();
+        state.selected = null;
+        if (state.parentObserver) state.parentObserver.disconnect();
+        state.parentObserver = null;
+        state.ancestors = [];
+        if (state.resizeObserver) state.resizeObserver.disconnect();
+        state.resizeObserver = null;
+        state.changeLog.length = 0;
+        removeHighlight();
+        setViewportListeners(false);
+        if (!state.destroyed && state.root && state.root.isConnected && !state.root.hidden) showPanel("logs");
+        state.panelMode = "logs";
+        if (state.inspectorText) state.inspectorText.textContent = "";
+    }
+    async function copyInspection(button = null) {
+        if (state.destroyed) return false;
+        if (!active() || !state.selected || !state.selected.isConnected) { showCopyResult(button, "No selection"); return false; }
+        const result = await writeClipboard(getInspectionReport());
+        showCopyResult(button, result ? "Copied!" : "Failed");
+        return result;
+    }
 
-        body.appendChild(element);
+    /* ---------- Compact UI, created on first use ---------- */
+    function createButton(text, label, handler) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        button.className = `${id}-btn`;
+        button.addEventListener("click", handler);
+        state.controls.set(button, handler);
+        return button;
+    }
+    function ensureStyles() {
+        if (state.destroyed) return;
+        if (state.style && state.style.isConnected) return;
+        if (!document.head && !document.body) return;
+        const style = document.createElement("style");
+        markUI(style);
+        style.id = `${id}-styles`;
+        style.textContent = `
+          @keyframes ${id}-reset {from{opacity:.7}to{opacity:1}}
+          .${id}-flash{animation:${id}-reset 1.3s ease 1}
+          #${id}{position:fixed;right:12px;bottom:12px;width:min(430px,calc(100vw - 24px));
+            height:320px;max-height:70vh;display:flex;flex-direction:column;gap:8px;padding:10px;
+            background:#191919;color:#e2ffe7;border:1px solid #46db85;border-radius:8px;
+            box-shadow:0 6px 25px #0009;box-sizing:border-box;font:12px/1.45 monospace;
+            z-index:2147483647;touch-action:manipulation}
+          #${id}[hidden],#${id} [hidden]{display:none!important}
+          #${id} button{font:11px/1.2 sans-serif;min-height:30px;cursor:pointer}
+          #${id} .${id}-btn{border:1px solid #616161;border-radius:4px;background:#292929;
+            color:#fff;padding:6px;touch-action:manipulation}
+          #${id} .${id}-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+          #${id} .${id}-title{font-weight:bold;flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+          #${id} .${id}-body{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;
+            overflow-wrap:anywhere;user-select:text}
+          #${id} .${id}-actions{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px}
+          #${id} .${id}-status{font-size:11px;color:#ace3fc}
+          #${id} button:focus-visible{outline:2px solid #91dfff;outline-offset:2px}
+          @media(max-width:480px){#${id}{right:8px;bottom:8px;width:calc(100vw - 16px);
+            height:290px;font-size:11px}}
+          @media(prefers-reduced-motion:reduce){.${id}-flash{animation:none}}
+        `;
+        (document.head || document.body).appendChild(style);
+        state.style = style;
+    }
+    function ensureUI() {
+        if (state.destroyed || typeof document === "undefined") return false;
+        if (state.root && state.root.isConnected && state.observedBody === document.body) { ensureStyles(); return true; }
+        if (state.root && !state.uiObserver && state.root.isConnected) { ensureStyles(); return true; }
+        if (state.root) releasePanel();
+        if (!document.body) return false;
+        ensureStyles();
+        const root = document.createElement("section");
+        markUI(root);
+        root.id = id;
+        root.hidden = true;
+        root.setAttribute("aria-label", `Debug console: ${namespace}`);
+        const toolbar = document.createElement("div");
+        toolbar.className = `${id}-toolbar`;
+        const title = document.createElement("span");
+        title.className = `${id}-title`;
+        title.textContent = `🪲 ${namespace}`;
+        toolbar.append(title,
+            createButton("Copy", "Copy logs", function () { void copy(this); }),
+            createButton("Clear", "Clear logs", clear),
+            createButton("🔍", "Inspect Torn DOM element", inspect),
+            createButton("Hide", "Hide debugger", () => toggleView()));
+        const logArea = document.createElement("pre");
+        logArea.className = `${id}-body`;
+        logArea.style.margin = "0";
+        const inspector = document.createElement("div");
+        inspector.className = `${id}-body`;
+        inspector.hidden = true;
+        const actions = document.createElement("div");
+        actions.className = `${id}-actions`;
+        actions.append(
+            createButton("Pick", "Pick element by tapping it", startPicker),
+            createButton("↑ Parent", "Inspect parent element", () => moveSelection("parent")),
+            createButton("↓ Child", "Inspect first child element", () => moveSelection("child")),
+            createButton("Watch", "Watch selected element for DOM mutations", () => { watchElement(); }),
+            createButton("Stop watch", "Stop recording changes", stopWatch),
+            createButton("Copy DOM", "Copy sanitized DOM report", function () { void copyInspection(this); }),
+            createButton("Exit", "Close inspector", stopInspection));
+        const status = document.createElement("div");
+        status.className = `${id}-status`;
+        const details = document.createElement("pre");
+        details.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;font:inherit";
+        inspector.append(actions, status, details);
+        root.append(toolbar, logArea, inspector);
+        document.body.appendChild(root);
+        Object.assign(state, { root, logArea, inspector, inspectorText: details, statusBar: status });
+        attachUIObserver();
+        return true;
+    }
+    function releasePanel() {
+        if (state.uiObserver) state.uiObserver.disconnect();
+        state.uiObserver = state.observedBody = null;
+        for (const [button, handler] of state.controls) {
+            button.removeEventListener("click", handler);
+            const saved = state.statuses.get(button);
+            if (saved) {
+                clearTimeout(saved.timer);
+                button.replaceChildren(...saved.nodes);
+                state.statuses.delete(button);
+            }
+        }
+        state.controls.clear();
+        stopInspection();
+        if (state.root) state.root.remove();
+        state.root = state.logArea = state.inspector = state.inspectorText = state.statusBar = null;
+    }
+    function attachUIObserver() {
+        if (typeof MutationObserver === "undefined" || !document.body) return;
+        if (state.uiObserver) state.uiObserver.disconnect();
+        // Only direct children of body, not the constantly changing React subtree.
+        state.uiObserver = new MutationObserver(() => {
+            if (state.root && (!state.root.isConnected || state.observedBody !== document.body)) {
+                releasePanel();
+            }
+        });
+        state.uiObserver.observe(document.body, { childList: true });
+        if (document.documentElement) state.uiObserver.observe(document.documentElement, { childList: true });
+        state.observedBody = document.body;
+    }
+    function showPanel(panel) {
+        if (!ensureUI()) return false;
+        state.root.hidden = false;
+        state.panelMode = panel;
+        setViewportListeners(panel === "inspect");
+        state.logArea.hidden = panel !== "logs";
+        state.inspector.hidden = panel !== "inspect";
+        if (panel === "logs") renderLogs();
+        else updateInspector();
+        return true;
+    }
+    function toggleView() {
+        if (!ensureUI()) return false;
+        if (!state.root.hidden) {
+            // A hidden debugger must not keep an active DOM picker or watch.
+            stopInspection();
+            state.root.hidden = true;
+            return false;
+        }
+        showPanel("logs");
         return true;
     }
 
-    /* ============================================================
-     * 5. SAFE SERIALIZATION
-     * ============================================================ */
+    function destroy() {
+        if (state.destroyed) return;
+        state.destroyed = true;
+        releasePanel();
 
-    function safeSerialize(value) {
-        /*
-         * Fast path for strings.
-         */
-        if (typeof value === "string") {
-            return value;
+        for (const handle of state.frames) {
+            if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(handle);
         }
-
-        /*
-         * Primitive values.
-         */
-        if (
-            value === null ||
-            typeof value === "number" ||
-            typeof value === "boolean" ||
-            typeof value === "bigint"
-        ) {
-            try {
-                return String(value);
-            } catch (_) {
-                return "[Unserializable Primitive]";
-            }
+        state.frames.clear();
+        for (const [button, saved] of state.statuses) {
+            clearTimeout(saved.timer);
+            button.replaceChildren(...saved.nodes);
         }
-
-        if (typeof value === "undefined") {
-            return "undefined";
-        }
-
-        if (typeof value === "symbol") {
-            try {
-                return value.toString();
-            } catch (_) {
-                return "[Symbol]";
-            }
-        }
-
-        if (typeof value === "function") {
-            try {
-                return `[Function: ${value.name || "anonymous"}]`;
-            } catch (_) {
-                return "[Function]";
-            }
-        }
-
-        /*
-         * Error objects deserve special handling because
-         * JSON.stringify(new Error()) normally returns "{}".
-         */
-        if (value instanceof Error) {
-            const errorObject = {
-                name: value.name,
-                message: value.message,
-                stack: value.stack
-            };
-
-            try {
-                return JSON.stringify(errorObject);
-            } catch (_) {
-                return `${value.name || "Error"}: ${value.message || ""}`;
-            }
-        }
-
-        /*
-         * General objects.
-         *
-         * WeakSet prevents circular-reference crashes.
-         */
-        try {
-            const seen = new WeakSet();
-
-            const serialized = JSON.stringify(
-                value,
-                (key, nestedValue) => {
-                    if (typeof nestedValue === "bigint") {
-                        return `${nestedValue}n`;
-                    }
-
-                    if (typeof nestedValue === "undefined") {
-                        return "[undefined]";
-                    }
-
-                    if (
-                        typeof nestedValue === "object" &&
-                        nestedValue !== null
-                    ) {
-                        if (seen.has(nestedValue)) {
-                            return "[Circular]";
-                        }
-
-                        seen.add(nestedValue);
-                    }
-
-                    return nestedValue;
-                }
-            );
-
-            if (typeof serialized === "string") {
-                return serialized;
-            }
-        } catch (_) {
-            // Fall through to String() fallback.
-        }
-
-        try {
-            return String(value);
-        } catch (_) {
-            return "[Serialization Error]";
-        }
+        state.statuses.clear();
+        if (state.style) state.style.remove();
+        removeHighlight();
+        state.root = state.logArea = state.inspector = state.inspectorText = state.statusBar = state.style = null;
+        clear();
     }
-
-    /* ============================================================
-     * 6. LOG ENTRY MANAGEMENT
-     * ============================================================ */
-
-    function truncateLogEntry(entry) {
-        if (entry.length <= MAX_SINGLE_LOG_LENGTH) {
-            return entry;
-        }
-
-        return (
-            entry.slice(0, MAX_SINGLE_LOG_LENGTH - 40) +
-            "\n...[LOG ENTRY TRUNCATED]..."
-        );
-    }
-
-    function pruneBufferForEntry(entryLength) {
-        while (
-            state.logs.length > 0 &&
-            state.currentBufferLength + entryLength >
-                MAX_LOG_STRING_LENGTH
-        ) {
-            const removed = state.logs.shift();
-
-            if (typeof removed === "string") {
-                state.currentBufferLength -= removed.length + 1;
-            }
-        }
-
-        /*
-         * Defensive correction against any impossible negative state
-         * caused by external mutation or future implementation changes.
-         */
-        if (state.currentBufferLength < 0) {
-            state.currentBufferLength = 0;
-        }
-    }
-
-    function renderLogs() {
-        const logArea = state.domElements.logArea;
-
-        if (!logArea || !logArea.isConnected) {
-            return;
-        }
-
-        logArea.textContent = state.logs.join("\n");
-
-        const container = state.domElements.container;
-
-        if (container && container.isConnected) {
-            container.scrollTop = container.scrollHeight;
-        }
-    }
-
-    /* ============================================================
-     * 7. PUBLIC LOGGING ENGINE
-     * ============================================================ */
-
-    function log(message, level = "INFO") {
-        const time = new Date().toLocaleTimeString();
-
-        let cleanMessage = safeSerialize(message);
-
-        cleanMessage = truncateLogEntry(cleanMessage);
-
-        const normalizedLevel =
-            typeof level === "string"
-                ? level.toUpperCase()
-                : "INFO";
-
-        let entry =
-            `[${time}] [${normalizedLevel}] ${cleanMessage}`;
-
-        entry = truncateLogEntry(entry);
-
-        const entryLength = entry.length + 1;
-
-        /*
-         * If the entry is somehow still too large, do not store it.
-         */
-        if (entry.length > MAX_LOG_STRING_LENGTH) {
-            return;
-        }
-
-        pruneBufferForEntry(entryLength);
-
-        state.logs.push(entry);
-        state.currentBufferLength += entryLength;
-
-        renderLogs();
-    }
-
-    function info(message) {
-        log(message, "INFO");
-    }
-
-    function warn(message) {
-        log(message, "WARN");
-    }
-
-    function error(message) {
-        log(message, "ERROR");
-    }
-
-    /* ============================================================
-     * 8. CLEAR LOGS
-     * ============================================================ */
-
-    function clearLogs() {
-        state.logs.length = 0;
-        state.currentBufferLength = 0;
-
-        renderLogs();
-    }
-
-    /* ============================================================
-     * 9. COPY STATUS UI
-     * ============================================================ */
-
-    function setButtonStatus(button, text, statusClass = "") {
-        if (!button) {
-            return;
-        }
-
-        button.textContent = text;
-
-        if (statusClass) {
-            button.dataset.debugStatus = statusClass;
-        } else {
-            delete button.dataset.debugStatus;
-        }
-    }
-
-    /*
-     * Restore button state without using a timer.
-     *
-     * CSS animation provides the delay and animationend restores
-     * the original label. This avoids setTimeout-based state handling.
-     */
-    function prepareStatusAnimation(button) {
-        if (!button) {
-            return;
-        }
-
-        if (button.dataset.debugStatusListener === "1") {
-            return;
-        }
-
-        button.dataset.debugStatusListener = "1";
-
-        button.addEventListener("animationend", (event) => {
-            if (event.animationName !== "us-debug-status-reset") {
-                return;
-            }
-
-            const originalText =
-                button.dataset.debugOriginalText || "Copy Logs";
-
-            button.textContent = originalText;
-
-            delete button.dataset.debugStatus;
-        });
-    }
-
-    function showCopyStatus(button, text, originalText = null) {
-        if (!button) {
-            return;
-        }
-
-        prepareStatusAnimation(button);
-
-        if (originalText) {
-            button.dataset.debugOriginalText = originalText;
-        } else if (!button.dataset.debugOriginalText) {
-            button.dataset.debugOriginalText =
-                button.textContent || "Copy Logs";
-        }
-
-        button.classList.remove("us-debug-status-reset");
-
-        /*
-         * Force animation restart without a timing delay.
-         */
-        void button.offsetWidth;
-
-        button.textContent = text;
-        button.classList.add("us-debug-status-reset");
-    }
-
-    /* ============================================================
-     * 10. CLIPBOARD ENGINE
-     * ============================================================ */
-
-    async function copyLogs(buttonElement = null) {
-        const payload = state.logs.join("\n");
-
-        if (!payload) {
-            showCopyStatus(buttonElement, "Empty!");
-            return false;
-        }
-
-        /*
-         * Preferred modern clipboard implementation.
-         */
-        if (
-            typeof navigator !== "undefined" &&
-            navigator.clipboard &&
-            typeof navigator.clipboard.writeText === "function"
-        ) {
-            try {
-                await navigator.clipboard.writeText(payload);
-
-                showCopyStatus(buttonElement, "Copied!");
-
-                return true;
-            } catch (_) {
-                /*
-                 * Continue into compatibility fallback.
-                 */
-            }
-        }
-
-        /*
-         * Legacy compatibility path.
-         *
-         * Still useful for restricted userscript environments,
-         * embedded WebViews, and older browser implementations.
-         */
-        const success = handleCopyFallback(payload);
-
-        if (success) {
-            showCopyStatus(buttonElement, "Copied!");
-            return true;
-        }
-
-        showCopyStatus(buttonElement, "Failed!");
-        return false;
-    }
-
-    function handleCopyFallback(textData) {
-        try {
-            const body = getDocumentBody();
-
-            if (!body) {
-                return false;
-            }
-
-            const textarea = document.createElement("textarea");
-
-            textarea.value = textData;
-
-            textarea.setAttribute("readonly", "");
-            textarea.style.position = "fixed";
-            textarea.style.top = "0";
-            textarea.style.left = "0";
-            textarea.style.width = "1px";
-            textarea.style.height = "1px";
-            textarea.style.padding = "0";
-            textarea.style.border = "0";
-            textarea.style.outline = "0";
-            textarea.style.boxShadow = "none";
-            textarea.style.background = "transparent";
-            textarea.style.opacity = "0";
-
-            body.appendChild(textarea);
-
-            textarea.focus();
-            textarea.select();
-
-            /*
-             * iOS/WebView compatibility.
-             */
-            try {
-                textarea.setSelectionRange(
-                    0,
-                    textarea.value.length
-                );
-            } catch (_) {
-                // Not supported in every environment.
-            }
-
-            let success = false;
-
-            try {
-                success = document.execCommand("copy");
-            } catch (_) {
-                success = false;
-            }
-
-            textarea.remove();
-
-            return Boolean(success);
-        } catch (copyError) {
-            /*
-             * Logging the failure is intentionally done without
-             * console.error so the module never reintroduces the
-             * native console logging that the architecture is
-             * designed to replace.
-             */
-            error({
-                operation: "clipboard-fallback",
-                message:
-                    copyError && copyError.message
-                        ? copyError.message
-                        : String(copyError)
-            });
-
-            return false;
-        }
-    }
-
-    /* ============================================================
-     * 11. DEBUGGER UI
-     * ============================================================ */
-
-    function injectStyles() {
-        if (document.getElementById(`${prefix}-style`)) {
-            return;
-        }
-
-        const styleNode = document.createElement("style");
-
-        styleNode.id = `${prefix}-style`;
-
-        styleNode.textContent = `
-            @keyframes us-debug-status-reset {
-                from {
-                    opacity: 0.75;
-                }
-                to {
-                    opacity: 1;
-                }
-            }
-
-            #${CONTAINER_ID} .us-debug-status-reset {
-                animation: us-debug-status-reset 1.5s ease-in-out 1;
-            }
-        `;
-
-        const head = document.head;
-
-        if (head) {
-            head.appendChild(styleNode);
-        } else {
-            const body = getDocumentBody();
-
-            if (body) {
-                body.appendChild(styleNode);
-            }
-        }
-    }
-
-    function createDebuggerContainer() {
-        const body = getDocumentBody();
-
-        if (!body) {
-            return null;
-        }
-
-        const existingContainer = getExistingContainer();
-
-        if (existingContainer) {
-            state.domElements.container = existingContainer;
-
-            const existingLogArea =
-                document.getElementById(LOG_AREA_ID);
-
-            state.domElements.logArea = existingLogArea;
-
-            renderLogs();
-
-            return existingContainer;
-        }
-
-        injectStyles();
-
-        const container = document.createElement("div");
-
-        container.id = CONTAINER_ID;
-
-        container.style.cssText = [
-            "position:fixed",
-            "bottom:12px",
-            "right:12px",
-            "width:calc(100% - 24px)",
-            "max-width:420px",
-            "height:280px",
-            "background:#181818",
-            "color:#00ff66",
-            "font-family:monospace",
-            "font-size:11px",
-            "padding:12px",
-            "z-index:2147483647",
-            "border:1px solid #00ff66",
-            "overflow-y:auto",
-            "overflow-x:hidden",
-            "box-shadow:0 4px 20px rgba(0,0,0,0.7)",
-            "border-radius:4px",
-            "box-sizing:border-box",
-            "touch-action:pan-y"
-        ].join(";");
-
-        const header = document.createElement("div");
-
-        header.style.cssText = [
-            "display:flex",
-            "justify-content:space-between",
-            "align-items:center",
-            "gap:8px",
-            "margin-bottom:8px",
-            "border-bottom:1px solid #333",
-            "padding-bottom:5px",
-            "user-select:none"
-        ].join(";");
-
-        const title = document.createElement("span");
-
-        title.textContent =
-            `DEBUG LOG [${String(scriptNamespace)}]`;
-
-        title.style.cssText = [
-            "font-weight:bold",
-            "letter-spacing:0.5px",
-            "overflow:hidden",
-            "text-overflow:ellipsis",
-            "white-space:nowrap"
-        ].join(";");
-
-        const buttonGroup = document.createElement("div");
-
-        buttonGroup.style.cssText = [
-            "display:flex",
-            "gap:6px",
-            "flex-shrink:0"
-        ].join(";");
-
-        const copyBtn = document.createElement("button");
-
-        copyBtn.type = "button";
-        copyBtn.textContent = "Copy";
-        copyBtn.style.cssText = [
-            "background:#2a2a2a",
-            "color:#fff",
-            "border:1px solid #444",
-            "cursor:pointer",
-            "padding:5px 8px",
-            "font-size:10px",
-            "border-radius:3px",
-            "touch-action:manipulation"
-        ].join(";");
-
-        copyBtn.addEventListener("click", () => {
-            void copyLogs(copyBtn);
-        });
-
-        const clearBtn = document.createElement("button");
-
-        clearBtn.type = "button";
-        clearBtn.textContent = "Clear";
-        clearBtn.style.cssText = [
-            "background:#2a2a2a",
-            "color:#fff",
-            "border:1px solid #444",
-            "cursor:pointer",
-            "padding:5px 8px",
-            "font-size:10px",
-            "border-radius:3px",
-            "touch-action:manipulation"
-        ].join(";");
-
-        clearBtn.addEventListener("click", () => {
-            clearLogs();
-        });
-
-        const closeBtn = document.createElement("button");
-
-        closeBtn.type = "button";
-        closeBtn.textContent = "Hide";
-        closeBtn.style.cssText = [
-            "background:#a82020",
-            "color:#fff",
-            "border:none",
-            "cursor:pointer",
-            "padding:5px 8px",
-            "font-size:10px",
-            "border-radius:3px",
-            "touch-action:manipulation"
-        ].join(";");
-
-        closeBtn.addEventListener("click", () => {
-            container.style.display = "none";
-        });
-
-        const logArea = document.createElement("div");
-
-        logArea.id = LOG_AREA_ID;
-
-        logArea.style.cssText = [
-            "white-space:pre-wrap",
-            "overflow-wrap:anywhere",
-            "word-break:break-word",
-            "font-family:monospace",
-            "line-height:1.4",
-            "user-select:text"
-        ].join(";");
-
-        buttonGroup.appendChild(copyBtn);
-        buttonGroup.appendChild(clearBtn);
-        buttonGroup.appendChild(closeBtn);
-
-        header.appendChild(title);
-        header.appendChild(buttonGroup);
-
-        container.appendChild(header);
-        container.appendChild(logArea);
-
-        if (!appendToBody(container)) {
-            return null;
-        }
-
-        state.domElements.container = container;
-        state.domElements.logArea = logArea;
-
-        renderLogs();
-
-        return container;
-    }
-
-    /* ============================================================
-     * 12. VIEW TOGGLE
-     * ============================================================ */
-
-    function toggleConsoleView() {
-        const existingContainer = getExistingContainer();
-
-        if (existingContainer) {
-            state.domElements.container = existingContainer;
-
-            const existingLogArea =
-                document.getElementById(LOG_AREA_ID);
-
-            state.domElements.logArea = existingLogArea;
-
-            const isHidden =
-                existingContainer.style.display === "none";
-
-            existingContainer.style.display =
-                isHidden ? "block" : "none";
-
-            if (isHidden) {
-                renderLogs();
-            }
-
-            ensureObserver();
-
-            return;
-        }
-
-        const container = createDebuggerContainer();
-
-        if (container) {
-            container.style.display = "block";
-            renderLogs();
-        }
-
-        ensureObserver();
-    }
-
-    /* ============================================================
-     * 13. INITIALIZATION
-     * ============================================================ */
-
-    function initialize() {
-        if (state.destroyed) {
-            return;
-        }
-
-        ensureObserver();
-
-        /*
-         * We intentionally do not use setTimeout/setInterval to wait
-         * for Torn's DOM.
-         *
-         * If body already exists, initialization can proceed.
-         * Otherwise DOMContentLoaded provides the one-time lifecycle
-         * event required for early execution contexts.
-         */
-        if (getDocumentBody()) {
-            return;
-        }
-
-        if (document.readyState === "loading") {
-            document.addEventListener(
-                "DOMContentLoaded",
-                initialize,
-                { once: true }
-            );
-        }
-    }
-
-    initialize();
-
-    /* ============================================================
-     * 14. PUBLIC API
-     * ============================================================ */
 
     return Object.freeze({
-        /*
-         * Primary logging API.
-         */
-        log,
-
-        /*
-         * Structured convenience methods.
-         */
-        info,
-        warn,
-        error,
-
-        /*
-         * REQUIRED BY THE USERSCRIPT ARCHITECTURE.
-         *
-         * Future settings UI:
-         * copyButton.onclick = function () {
-         *     MyDebug.copy(this);
-         * };
-         */
-        copy: copyLogs,
-
-        /*
-         * Debugger overlay.
-         */
-        toggleView: toggleConsoleView,
-
-        /*
-         * Optional maintenance operation.
-         */
-        clear: clearLogs
+        log, info, warn, error, copy, clear, toggleView,
+        inspect, inspectElement, watchElement, stopInspection,
+        getInspectionReport, copyInspection, destroy
     });
 }
+
+})(typeof GM_info!=='undefined'&&GM_info?.script?.name?GM_info:{script:{name:'Torn Game Hunting - Russian Roulette Monitor & Filter (FFScouter aware)'}});
